@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<robot name="raspigibbon" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="tcp_offset" default="0.050"/>
+  <xacro:arg name="j1_low" default="-2.52"/><xacro:arg name="j1_high" default="2.52"/>
+  <xacro:arg name="j2_low" default="-2.52"/><xacro:arg name="j2_high" default="2.52"/>
+  <xacro:arg name="j3_low" default="-2.52"/><xacro:arg name="j3_high" default="2.52"/>
+  <xacro:arg name="j4_low" default="-1.99"/><xacro:arg name="j4_high" default="1.99"/>
+  <xacro:arg name="j5_low" default="-1.92"/><xacro:arg name="j5_high" default="0.05"/>
+  <material name="body"><color rgba="0.22 0.28 0.34 1"/></material>
+  <material name="arm"><color rgba="0.85 0.86 0.88 1"/></material>
+  <xacro:macro name="box_link" params="name size center material">
+    <link name="${name}">
+      <visual><origin xyz="${center}"/><geometry><box size="${size}"/></geometry><material name="${material}"/></visual>
+      <collision><origin xyz="${center}"/><geometry><box size="${size}"/></geometry></collision>
+    </link>
+  </xacro:macro>
+  <xacro:macro name="hinge" params="name parent child origin axis low high">
+    <joint name="${name}" type="revolute">
+      <parent link="${parent}"/><child link="${child}"/>
+      <origin xyz="${origin}"/><axis xyz="${axis}"/>
+      <limit lower="${low}" upper="${high}" velocity="0.8" effort="0.52"/>
+    </joint>
+  </xacro:macro>
+  <xacro:box_link name="base_link" size="0.090 0.085 0.029" center="0 0 0.0145" material="body"/>
+  <xacro:box_link name="link1" size="0.035 0.033 0.03055" center="0 0 0.015275" material="body"/>
+  <xacro:box_link name="link2" size="0.031 0.027 0.08055" center="0 0 0.040275" material="arm"/>
+  <xacro:box_link name="link3" size="0.031 0.027 0.08055" center="0 0 0.040275" material="arm"/>
+  <xacro:box_link name="link4" size="0.035 0.030 0.0342" center="0 0 0.0171" material="body"/>
+  <xacro:hinge name="joint1" parent="base_link" child="link1" origin="0 0 0.029" axis="0 0 -1" low="$(arg j1_low)" high="$(arg j1_high)"/>
+  <xacro:hinge name="joint2" parent="link1" child="link2" origin="0 0 0.03055" axis="1 0 0" low="$(arg j2_low)" high="$(arg j2_high)"/>
+  <xacro:hinge name="joint3" parent="link2" child="link3" origin="0 0 0.08055" axis="1 0 0" low="$(arg j3_low)" high="$(arg j3_high)"/>
+  <xacro:hinge name="joint4" parent="link3" child="link4" origin="0 0 0.08055" axis="1 0 0" low="$(arg j4_low)" high="$(arg j4_high)"/>
+  <xacro:box_link name="left_finger" size="0.006 0.014 0.030" center="0 0 0.015" material="arm"/>
+  <xacro:box_link name="right_finger" size="0.006 0.014 0.030" center="0 0 0.015" material="arm"/>
+  <xacro:hinge name="joint5" parent="link4" child="left_finger" origin="-0.0091 0 0.0342" axis="0 1 0" low="$(arg j5_low)" high="$(arg j5_high)"/>
+  <xacro:property name="finger_low" value="$(arg j5_low)"/>
+  <xacro:property name="finger_high" value="$(arg j5_high)"/>
+  <joint name="joint6" type="revolute">
+    <parent link="link4"/><child link="right_finger"/>
+    <origin xyz="0.0091 0 0.0342"/><axis xyz="0 1 0"/>
+    <limit lower="${-finger_high}" upper="${-finger_low}" velocity="0.8" effort="0.52"/>
+    <mimic joint="joint5" multiplier="-1"/>
+  </joint>
+  <link name="tool0"/>
+  <joint name="wrist_to_tool" type="fixed">
+    <parent link="link4"/><child link="tool0"/><origin xyz="0 0 $(arg tcp_offset)"/>
+  </joint>
+</robot>
