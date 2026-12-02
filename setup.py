@@ -21,5 +21,6 @@ setup(
     entry_points={'console_scripts': [
         'arm_controller = raspigibbon_python_ros2.controller:main',
         'pose_goal = raspigibbon_python_ros2.pose_goal:main',
+        'move_to_pose_example = raspigibbon_python_ros2.move_to_pose_example:main',
     ]},
 )

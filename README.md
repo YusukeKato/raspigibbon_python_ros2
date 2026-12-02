@@ -67,6 +67,12 @@ Plan and execute four-axis RasPiGibbon arm motions with ROS 2 Lyrical and MoveIt
   ```
 
 - For custom calibration, set the `config_file` launch argument to the same driver TOML on both machines. The PC launch argument `tcp_offset` is the measured wrist-to-grasp-centre distance in metres (default 0.050).
+- With the controller and MoveIt running, start the example node in another PC terminal. It plans, executes once and checks the measured endpoint. To change the goal, edit the position and orientation in [move_to_pose_example.py](raspigibbon_python_ros2/move_to_pose_example.py) and rebuild the package.
+
+  ```bash
+  ros2 run raspigibbon_python_ros2 move_to_pose_example
+  ```
+
 - From another PC terminal, plan a goal in `base_link`. X, Y and Z are in metres. Tilt is the signed in-plane angle from vertical in radians.
 
   ```bash

@@ -21,6 +21,10 @@ from .model import (ARM, Model, angles_from_quaternion, normalized,
                     orientation_error, quaternion, wrap)
 
 
+POSITION_TOLERANCE = 0.002  # metres
+ORIENTATION_TOLERANCE = 0.02  # radians
+
+
 def parse(args):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('xyz', type=float, nargs='*', metavar='METRES')
@@ -28,8 +32,8 @@ def parse(args):
     group.add_argument('--tilt', type=float, help='signed in-plane angle from vertical, radians')
     group.add_argument('--quaternion', type=float, nargs=4, metavar=('X', 'Y', 'Z', 'W'))
     group.add_argument('--pose-topic', help='read one PoseStamped in base_link from this topic')
-    parser.add_argument('--position-tolerance', type=float, default=0.002, metavar='M')
-    parser.add_argument('--orientation-tolerance', type=float, default=0.02, metavar='RAD')
+    parser.add_argument('--position-tolerance', type=float, default=POSITION_TOLERANCE, metavar='M')
+    parser.add_argument('--orientation-tolerance', type=float, default=ORIENTATION_TOLERANCE, metavar='RAD')
     parser.add_argument('--execute', action='store_true', help='execute the validated plan')
     opts = parser.parse_args(args)
     if len(opts.xyz) != (0 if opts.pose_topic else 3):
@@ -44,6 +48,8 @@ def parse(args):
 
 class Target:
     def __init__(self, xyz, tilt, rotation, pos_tol, angle_tol):
+        if not all(isfinite(t) and t > 0 for t in (pos_tol, angle_tol)):
+            raise ValueError('Position and orientation tolerances must be finite and positive')
         self.xyz = tuple(xyz)
         self.pos_tol, self.angle_tol = pos_tol, angle_tol
         self.rotation = normalized(rotation) if rotation is not None else None
@@ -82,8 +88,8 @@ class Target:
 
 
 class Planner(Node):
-    def __init__(self, pose_topic):
-        super().__init__('raspigibbon_pose_goal')
+    def __init__(self, pose_topic=None, *, node_name='raspigibbon_pose_goal'):
+        super().__init__(node_name)
         self.xml = None
         self.current = None
         self.pose = None
@@ -129,20 +135,36 @@ class Planner(Node):
             raise RuntimeError(f'{type(goal).__qualname__} failed (MoveIt {result.error_code.val})')
         return result
 
-    def run(self, opts):
+    def _wait_for_inputs(self, *, require_pose=False):
         deadline = time.monotonic() + 10.
-        while not (self.xml and self.current and (not opts.pose_topic or self.pose)):
+        while not (self.xml and self.current and (not require_pose or self.pose)):
             if time.monotonic() > deadline or not rclpy.ok():
                 raise RuntimeError('Timed out waiting for robot_description, joint_states or target')
             rclpy.spin_once(self, timeout_sec=0.1)
-        model = Model.from_urdf(self.xml)
+
+    def plan_pose(self, pose: PoseStamped, *, execute=False,
+                  position_tolerance=POSITION_TOLERANCE, orientation_tolerance=ORIENTATION_TOLERANCE):
+        """Plan to a tool0 pose in base_link and optionally execute it, waiting for completion."""
+        if pose.header.frame_id != 'base_link':
+            raise ValueError('PoseStamped frame_id must be base_link')
+        p, o = pose.pose.position, pose.pose.orientation
+        target = Target((p.x, p.y, p.z), None, (o.x, o.y, o.z, o.w),
+                        position_tolerance, orientation_tolerance)
+        self._plan_target(target, execute=execute)
+
+    def run(self, opts):
         if opts.pose_topic:
-            if self.pose.header.frame_id != 'base_link':
-                raise ValueError('PoseStamped frame_id must be base_link')
-            p, o = self.pose.pose.position, self.pose.pose.orientation
-            opts.xyz, opts.quaternion = (p.x, p.y, p.z), (o.x, o.y, o.z, o.w)
+            self._wait_for_inputs(require_pose=True)
+            return self.plan_pose(self.pose, execute=opts.execute,
+                                  position_tolerance=opts.position_tolerance,
+                                  orientation_tolerance=opts.orientation_tolerance)
         target = Target(opts.xyz, opts.tilt, opts.quaternion, opts.position_tolerance,
                         opts.orientation_tolerance)
+        self._plan_target(target, execute=opts.execute)
+
+    def _plan_target(self, target, *, execute):
+        self._wait_for_inputs()
+        model = Model.from_urdf(self.xml)
         solutions = target.candidates(model, self.current)
         if not solutions:
             raise ValueError('No four-axis IK solution within the requested tolerances')
@@ -177,7 +199,7 @@ class Planner(Node):
         duration = trajectory.points[-1].time_from_start
         seconds = duration.sec + duration.nanosec*1e-9
         self.get_logger().info(f'Plan verified: {len(trajectory.points)} points, {seconds:.2f} s')
-        if opts.execute:
+        if execute:
             self.action(self.executor_client, ExecuteTrajectory.Goal(trajectory=plan),
                         2*seconds + 10.)
             last_sample = self.samples
