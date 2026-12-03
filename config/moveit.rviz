@@ -1,6 +1,9 @@
 Panels:
   - Class: rviz_common/Displays
     Name: Displays
+Window Geometry:
+  Width: 1250
+  Height: 780
 Visualization Manager:
   Class: ""
   Global Options:
@@ -19,8 +22,16 @@ Visualization Manager:
       Planning Scene Topic: /monitored_planning_scene
       Planning Request:
         Planning Group: arm
+        Query Start State: false
+        Query Goal State: true
+        Interactive Marker Size: 0.07
       Planned Path:
         Trajectory Topic: /display_planned_path
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
   Views:
     Current:
       Class: rviz_default_plugins/Orbit

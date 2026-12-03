@@ -5,14 +5,14 @@ Plan and execute four-axis RasPiGibbon arm motions with ROS 2 Lyrical and MoveIt
 ## Setup
 
 - Enable the [ROS 2 Lyrical apt repository](https://docs.ros.org/en/lyrical/Installation/Ubuntu-Install-Debs.html) on both machines.
-- Raspberry Pi 3B (Ubuntu 26.04 arm64, physical hardware untested):
+- Raspberry Pi 3B (Ubuntu 26.04 arm64):
 
   ```bash
   sudo apt update
   sudo apt install git ros-dev-tools ros-lyrical-ros-base ros-lyrical-control-msgs python3-serial
   ```
 
-- PC (Ubuntu 26.04 amd64, tested with the mock driver):
+- PC (Ubuntu 26.04 amd64). RViz planning and execution were tested with both the mock driver and a physical RasPiGibbon.
 
   ```bash
   sudo apt update
@@ -59,6 +59,8 @@ Plan and execute four-axis RasPiGibbon arm motions with ROS 2 Lyrical and MoveIt
   ```bash
   ros2 launch raspigibbon_python_ros2 moveit.launch.py
   ```
+
+  In RViz, select **Interact** and drag the sphere or arrows at `tool0` to set the goal position. From upright, try dragging the sphere slightly down and sideways. The wrist orientation can change. In **MotionPlanning → Planning**, keep the start state at `<current>`, select **Plan** to preview the motion, then **Execute** to move the arm.
 
   For headless operation:
 

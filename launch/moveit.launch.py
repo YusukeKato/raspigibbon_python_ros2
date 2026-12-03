@@ -38,8 +38,11 @@ def nodes(context):
         Node(package='moveit_ros_move_group', executable='move_group',
              parameters=[description, semantic, settings], output='screen'),
         Node(package='rviz2', executable='rviz2', arguments=['-d', str(share / 'config/moveit.rviz')],
-             parameters=[description, semantic, {'robot_description_kinematics':
-                         settings['robot_description_kinematics']}],
+             parameters=[description, semantic, {
+                 'robot_description_kinematics': settings['robot_description_kinematics'],
+                 # Let the four-axis arm choose an attainable orientation while dragging.
+                 'robot_description_kinematics.arm.position_only_ik': True,
+             }],
              condition=IfCondition(LaunchConfiguration('rviz'))),
     ]
 

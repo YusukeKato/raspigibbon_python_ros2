@@ -112,6 +112,9 @@ class ArmController(Node):
 
     def sample(self):
         positions = self.arm.read_joint_states()
+        # A shutdown signal may arrive while the serial read is blocking.
+        if not self.context.ok():
+            return positions
         stamp = self.get_clock().now().to_msg()
         self.publisher.publish(JointState(header=Header(stamp=stamp),
                                           name=list(positions), position=list(positions.values())))
@@ -135,6 +138,7 @@ class ArmController(Node):
     def feedback(self, handle, names, desired, index):
         self.check_running(handle)
         state = self.sample()
+        self.check_running(handle)
         measured = [state[name] for name in names]
         msg = Follow.Feedback()
         msg.header.stamp = self.get_clock().now().to_msg()
@@ -160,9 +164,12 @@ class ArmController(Node):
                 self.sample()
                 time.sleep(min(0.05, max(0., deadline - time.monotonic())))
 
+        read_start = time.monotonic()
         measured = self.sample()
+        read_time = time.monotonic() - read_start
         start = [measured[n] for n in names]
-        if seconds(points[0].time_from_start) == 0 and not within(points[0].positions, start, [0.04]*4):
+        start_tol = [min(0.04, limit) for limit in path_tol]
+        if seconds(points[0].time_from_start) == 0 and not within(points[0].positions, start, start_tol):
             raise Failure(Follow.Result.PATH_TOLERANCE_VIOLATED, 'Start differs from measured pose')
         self.check_running(handle)
         if len(self.torqued) != len(ARM):
@@ -185,18 +192,24 @@ class ArmController(Node):
             while True:
                 self.check_running(handle)
                 now = time.monotonic() - origin
-                fraction = min(1., max(0., (now-t0)/(t1-t0)))
-                desired = interpolate(start, end, fraction)
-                actual = self.feedback(handle, names, desired, index)
-                if not within(desired, actual, path_tol):
-                    raise Failure(Follow.Result.PATH_TOLERANCE_VIOLATED, 'Path tolerance exceeded')
-                now = time.monotonic() - origin
                 if now - t1 > 0.05:
                     raise Failure(Follow.Result.PATH_TOLERANCE_VIOLATED, 'Missed segment deadline')
-                horizon = min(t1, now + 0.05)
+                # A five-servo FTDI read can take 80 ms. Send the timed command
+                # first and read while the servos move, even on a short final segment.
+                period = 0.10 if read_time > 0.04 else 0.05
+                horizon = min(t1, now + period)
                 target = interpolate(start, end, (horizon-t0)/(t1-t0))
-                self.check_running(handle)
                 self.arm.move_joints(dict(zip(names, target)), max(0.01, horizon-now))
+                time.sleep(max(0., origin + horizon - read_time - time.monotonic()))
+                read_start = time.monotonic()
+                # Joint angles are sampled sequentially. Compare to the estimated
+                # midpoint of the read, bounded by the commanded interval.
+                sample_time = min(horizon, read_start - origin + read_time / 2)
+                desired = interpolate(start, end, (sample_time-t0)/(t1-t0))
+                actual = self.feedback(handle, names, desired, index)
+                read_time = time.monotonic() - read_start
+                if not within(desired, actual, path_tol):
+                    raise Failure(Follow.Result.PATH_TOLERANCE_VIOLATED, 'Path tolerance exceeded')
                 time.sleep(max(0., origin + horizon - time.monotonic()))
                 if horizon == t1:
                     break
